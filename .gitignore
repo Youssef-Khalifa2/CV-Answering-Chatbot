@@ -1,0 +1,5 @@
+*.pdf
+*.h
+*.pyc
+*.pyd
+/venv

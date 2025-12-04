@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir:*)",
+      "Bash(py -3.10 -m venv:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
