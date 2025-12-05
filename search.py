@@ -11,13 +11,11 @@ all_chunks = json.load(open("cv_data.json", "r", encoding="utf-8"))
 
 def search(query):
     embeddings = model.encode([query])
-    distances ,indexs = vector_store.search(embeddings, k=3)
+    distances ,indexs = vector_store.search(embeddings, k=5)
     results = []
     for index in indexs[0]:
         results.append(all_chunks[index])
     return results
-
-print(search("AI Engineer"))
 
 
 

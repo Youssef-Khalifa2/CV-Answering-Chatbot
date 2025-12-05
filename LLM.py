@@ -42,15 +42,27 @@ sys_prompt_chain = sys_prompt_template | llm
 input_query_rewriter_chain = input_query_rewriter_template | llm
 
 def generate_answer(context, question):
-    clean_context = "\n".join(chunk['text_content'] for chunk in context)
-    
+    clean_context = "" 
+    for chunk in context :
+        clean_context += f"Name : {chunk['full_name']}\n Content : {chunk['text_content']}\n"
+        clean_context += f"Current Job Title : {chunk['current_job_title']}\n"
+        clean_context += f"Years of Experience : {chunk['years_of_experience']}\n"
+        clean_context += f"Skills List : {chunk['skills_list']}\n"
+        clean_context += f"Education Summary : {chunk['education_summary']}\n"
+        
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    rewritten_query = input_query_rewriter_chain.invoke({"input_query": user_query})
+
+    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+
+    rewritten_query = response_object.content
+
     results = search(rewritten_query)
+
     answer = generate_answer(results, rewritten_query)
-    return answer
+
+    return answer.content
 
 user_query = input("Enter your query: ")
 print(run_rag_pipeline(user_query))
