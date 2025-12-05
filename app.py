@@ -78,6 +78,7 @@ if prompt := st.chat_input("Ask a question about the candidates..."):
                 
                 # Add assistant message to history
                 st.session_state.messages.append({
+                    
                     "role": "assistant", 
                     "content": answer,
                     "evidence": evidence
