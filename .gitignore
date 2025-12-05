@@ -4,11 +4,7 @@
 *.pyd
 /venv
 .env
-.env
 *.npy
 *.faiss
 *.json
-embeddings.npy
-index.faiss
-cv_data.json
 /CVs
