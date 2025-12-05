@@ -1,5 +1,5 @@
 import streamlit as st
-from LLM import RAGChatbot
+from LLM import run_rag_pipeline
 # Page Config
 st.set_page_config(
     page_title="CV Chatbot",
@@ -24,9 +24,6 @@ st.markdown("""
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if "bot" not in st.session_state:
-    st.session_state.bot = RAGChatbot()
-
 # Sidebar
 with st.sidebar:
     st.title("📄 CV Chatbot")
@@ -35,7 +32,6 @@ with st.sidebar:
     
     if st.button("Clear Chat", type="primary"):
         st.session_state.messages = []
-        st.session_state.bot.memory.clear()
         st.rerun()
         
     st.markdown("---")
@@ -68,7 +64,7 @@ if prompt := st.chat_input("Ask a question about the candidates..."):
     with st.chat_message("assistant"):
         with st.spinner("Searching CVs..."):
             try:
-                result = st.session_state.bot.chat(prompt)
+                result = run_rag_pipeline(prompt)
                 answer = result['answer']
                 evidence = result.get('contexts', 'No specific evidence found.')
                 
