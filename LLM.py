@@ -5,7 +5,15 @@ from openai import OpenAI
 from dotenv import load_dotenv
 from search import search
 from rerank import rerank_chunks
+import json
+from langchain_core.output_parsers import JsonOutputParser
+from pydantic import BaseModel, Field
 load_dotenv()
+
+class SearchFilters(BaseModel):
+    min_experience: int = Field(None, description="Minimum years of experience required. 0 if not specified.")
+    job_title_keyword: str = Field(None, description="Specific job title keyword if mentioned (e.g. 'Manager', 'Intern').")
+
 # Initialize the LLM
 llm = ChatOpenAI(
     model="mistral-small-latest",
@@ -36,11 +44,32 @@ Input Query:
 Rewritten Query:
 """
 
+filter_extraction_template = """
+You are a search query parser. Extract search filters from the user query.
+Return a JSON object with:
+- "min_experience": integer (e.g., 5 for "more than 5 years", 0 if not mentioned)
+- "job_title_keyword": string (e.g., "Manager" if user asks for managers, null otherwise)
+User Query: {input_query}
+"""
+
+
 sys_prompt_template = PromptTemplate.from_template(system_template)
 input_query_rewriter_template = PromptTemplate.from_template(input_query_rewriter_template)
+filter_extraction_template = PromptTemplate.from_template(filter_extraction_template)
 
 sys_prompt_chain = sys_prompt_template | llm
 input_query_rewriter_chain = input_query_rewriter_template | llm
+filter_chain = filter_extraction_template | llm | JsonOutputParser(pydantic_object=SearchFilters)
+
+
+
+
+
+def extract_query_filters(query):
+    try:
+        return filter_chain.invoke({"input_query": query})
+    except:
+        return {"min_experience": 0, "job_title_keyword": None}
 
 def format_chunk(chunk):
     return (
@@ -57,13 +86,14 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
+    # 1. Extract Filters
+    filters = extract_query_filters(user_query)
+    print(f"Extracted Filters: {filters}") # Debugging
 
     response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
-
     rewritten_query = response_object.content
 
-    #rewritten_query = user_query
-    results = search(rewritten_query)
+    results = search(rewritten_query, filters=filters)
 
     results = rerank_chunks(rewritten_query, results)
 
@@ -71,7 +101,6 @@ def run_rag_pipeline(user_query):
     
     return {
         "answer": answer.content,
-        # NOW the judge sees the names too!
         "contexts": [format_chunk(c) for c in results] 
     }
 
