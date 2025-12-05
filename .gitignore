@@ -3,3 +3,5 @@
 *.pyc
 *.pyd
 /venv
+.env
+.env
