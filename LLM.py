@@ -4,6 +4,7 @@ import os
 from openai import OpenAI
 from dotenv import load_dotenv
 from search import search
+from rerank import rerank_chunks
 load_dotenv()
 # Initialize the LLM
 llm = ChatOpenAI(
@@ -41,15 +42,18 @@ input_query_rewriter_template = PromptTemplate.from_template(input_query_rewrite
 sys_prompt_chain = sys_prompt_template | llm
 input_query_rewriter_chain = input_query_rewriter_template | llm
 
+def format_chunk(chunk):
+    return (
+        f"Name: {chunk.get('full_name', 'Unknown')}\n"
+        f"Job Title: {chunk.get('current_job_title', 'Unknown')}\n"
+        f"Experience: {chunk.get('years_of_experience', 'Unknown')}\n"
+        f"Content: {chunk.get('text_content', '')}\n"
+    )
+
+
 def generate_answer(context, question):
-    clean_context = "" 
-    for chunk in context :
-        clean_context += f"Name : {chunk['full_name']}\n Content : {chunk['text_content']}\n"
-        clean_context += f"Current Job Title : {chunk['current_job_title']}\n"
-        clean_context += f"Years of Experience : {chunk['years_of_experience']}\n"
-        clean_context += f"Skills List : {chunk['skills_list']}\n"
-        clean_context += f"Education Summary : {chunk['education_summary']}\n"
-        
+    # Join the formatted strings
+    clean_context = "\n---\n".join([format_chunk(c) for c in context])
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
@@ -58,11 +62,17 @@ def run_rag_pipeline(user_query):
 
     rewritten_query = response_object.content
 
+    #rewritten_query = user_query
     results = search(rewritten_query)
 
+    results = rerank_chunks(rewritten_query, results)
+
     answer = generate_answer(results, rewritten_query)
+    
+    return {
+        "answer": answer.content,
+        # NOW the judge sees the names too!
+        "contexts": [format_chunk(c) for c in results] 
+    }
 
-    return answer.content
-
-user_query = input("Enter your query: ")
-print(run_rag_pipeline(user_query))
+#print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
