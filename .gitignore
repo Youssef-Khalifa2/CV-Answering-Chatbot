@@ -4,4 +4,3 @@
 *.pyd
 /venv
 .env
-.env
