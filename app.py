@@ -23,6 +23,8 @@ st.markdown("""
 # Initialize Session State
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "confirm_clear" not in st.session_state:
+    st.session_state.confirm_clear = False
 
 # Sidebar
 with st.sidebar:
@@ -30,9 +32,22 @@ with st.sidebar:
     st.markdown("---")
     st.markdown("This AI assistant helps you find the best candidates based on their CVs.")
     
-    if st.button("Clear Chat", type="primary"):
-        st.session_state.messages = []
-        st.rerun()
+    if st.session_state.get("confirm_clear"):
+        st.warning("Are you sure you want to clear the chat history?")
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("Confirm", type="primary"):
+                st.session_state.messages = []
+                st.session_state.confirm_clear = False
+                st.rerun()
+        with col2:
+            if st.button("Cancel"):
+                st.session_state.confirm_clear = False
+                st.rerun()
+    else:
+        if st.button("Clear Chat"):
+            st.session_state.confirm_clear = True
+            st.rerun()
         
     st.markdown("---")
     st.markdown("### About")
