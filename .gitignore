@@ -8,3 +8,5 @@
 *.faiss
 *.json
 /CVs
+*.log
+__pycache__/
