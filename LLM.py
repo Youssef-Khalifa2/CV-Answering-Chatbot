@@ -8,6 +8,8 @@ from rerank import rerank_chunks
 import json
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
+# ⚡ Bolt Optimization: Added ThreadPoolExecutor for concurrent LLM calls.
+from concurrent.futures import ThreadPoolExecutor
 load_dotenv()
 
 class SearchFilters(BaseModel):
@@ -86,17 +88,24 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # ⚡ Bolt Optimization: Parallelize independent LLM calls.
+    # Instead of running filter extraction and query rewriting sequentially,
+    # we run them in parallel to reduce overall latency. On I/O-bound LLM calls,
+    # this can nearly halve the time spent on this step.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        # Submit both functions to the executor
+        future_filters = executor.submit(extract_query_filters, user_query)
+        future_rewritten_query = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        # Retrieve results
+        filters = future_filters.result()
+        response_object = future_rewritten_query.result()
+
+    print(f"Extracted Filters: {filters}") # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
-
     results = rerank_chunks(rewritten_query, results)
-
     answer = generate_answer(results, rewritten_query)
     
     return {
@@ -104,4 +113,5 @@ def run_rag_pipeline(user_query):
         "contexts": [format_chunk(c) for c in results] 
     }
 
-print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
+if __name__ == "__main__":
+    print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
