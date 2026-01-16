@@ -8,6 +8,7 @@ from rerank import rerank_chunks
 import json
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
+import concurrent.futures
 load_dotenv()
 
 class SearchFilters(BaseModel):
@@ -86,11 +87,18 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # Optimization: Run independent LLM calls (filter extraction and query rewriting) in parallel.
+    # This reduces latency by overlapping the network I/O operations.
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        # Submit both tasks to the executor
+        filter_future = executor.submit(extract_query_filters, user_query)
+        rewriter_future = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        # Get the results as they complete
+        filters = filter_future.result()
+        response_object = rewriter_future.result()
+
+    print(f"Extracted Filters: {filters}") # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
