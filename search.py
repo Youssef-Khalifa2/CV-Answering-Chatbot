@@ -1,11 +1,8 @@
 from sentence_transformers import SentenceTransformer
-import torch
-import os
-from dotenv import load_dotenv
 import json
 import numpy as np
 import faiss
-from rank_bm25 import BM25Okapi 
+from rank_bm25 import BM25Okapi
 
 
 
@@ -45,7 +42,7 @@ def search(query, k=20, filters=None):
     
     # 1. Vector Search
     vector_embedding = model.encode([query])
-    vec_distances, vec_indices = vector_store.search(vector_embedding, k=fetch_k)
+    _, vec_indices = vector_store.search(vector_embedding, k=fetch_k)
     
     # 2. BM25 Search
     tokenized_query = query.split(" ")
