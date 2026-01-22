@@ -1,8 +1,4 @@
 from sentence_transformers import SentenceTransformer
-import torch
-import os
-from dotenv import load_dotenv
-import json
 import numpy as np
 
 def embed_cvs(all_chunks):
