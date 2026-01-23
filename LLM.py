@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from search import search
 from rerank import rerank_chunks
 import json
+import concurrent.futures
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 load_dotenv()
@@ -86,11 +87,22 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # Bolt ⚡: Parallelized independent LLM calls
+    # Two independent LLM calls (filter extraction and query rewriting) were
+    # blocking the pipeline. By running them concurrently, we reduce the initial
+    # latency by nearly half, as they can execute in parallel.
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+    # 1. Extract Filters and Rewrite Query in Parallel
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        # Schedule the two independent LLM calls to run concurrently
+        future_filters = executor.submit(extract_query_filters, user_query)
+        future_rewritten_query = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
+
+        # Retrieve the results
+        filters = future_filters.result()
+        response_object = future_rewritten_query.result()
+
+    print(f"Extracted Filters: {filters}") # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
