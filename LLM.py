@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from search import search
 from rerank import rerank_chunks
 import json
+import concurrent.futures
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 load_dotenv()
@@ -86,22 +87,27 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # Bolt ⚡: Parallelize independent LLM calls for filter extraction and query rewriting
+    # to reduce initial query processing latency.
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        # Submit both tasks to the executor
+        filter_future = executor.submit(extract_query_filters, user_query)
+        rewriter_future = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        # Get the results
+        filters = filter_future.result()
+        response_object = rewriter_future.result()
+
+    print(f"Extracted Filters: {filters}")  # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
-
     results = rerank_chunks(rewritten_query, results)
-
     answer = generate_answer(results, rewritten_query)
-    
+
     return {
         "answer": answer.content,
-        "contexts": [format_chunk(c) for c in results] 
+        "contexts": [format_chunk(c) for c in results]
     }
 
 print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
