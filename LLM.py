@@ -1,6 +1,7 @@
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import PromptTemplate
 import os
+import concurrent.futures
 from openai import OpenAI
 from dotenv import load_dotenv
 from search import search
@@ -86,11 +87,19 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # ⚡ Bolt Optimization: Parallelize independent LLM calls
+    # Two independent calls (filter extraction and query rewriting) are run in parallel
+    # to reduce overall latency.
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        # Submit both functions to the executor
+        future_filters = executor.submit(extract_query_filters, user_query)
+        future_rewritten_query = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        # Get the results
+        filters = future_filters.result()
+        response_object = future_rewritten_query.result()
+
+    print(f"Extracted Filters: {filters}")  # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
@@ -104,4 +113,4 @@ def run_rag_pipeline(user_query):
         "contexts": [format_chunk(c) for c in results] 
     }
 
-print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
+# print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
