@@ -5,6 +5,8 @@ import os
 from dotenv import load_dotenv
 import pdfplumber
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 load_dotenv()
 
@@ -126,24 +128,43 @@ def extract_chunks(cv_text: str) -> CVChunkList:
     return cv_data
 
 
-def run_llm_based_chunking(path:str):
+def run_llm_based_chunking(path: str):
+    """
+    ⚡ Bolt Optimization: Parallelized Independent LLM Calls per Document
+
+    This function was optimized by running two independent, network-bound LLM calls
+    (extract_metadata and extract_chunks) in parallel for each CV document.
+    This reduces the total processing time per document by overlapping I/O wait times.
+    """
     all_chunks = []
     for filename in os.listdir(path):
-        if filename.endswith(".pdf"):
-            print(f"Starting Processing {filename}")
+        if not filename.endswith(".pdf"):
+            continue
+
+        print(f"Starting Processing {filename}")
+        start_time = time.perf_counter()
+
         cv_text = extract_text_from_pdf(os.path.join(path, filename))
-        cv_metadata = extract_metadata(cv_text)
-        cv_chunks = extract_chunks(cv_text)
+
+        # ⚡ Bolt: Execute metadata and chunk extraction concurrently for each file
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_metadata = executor.submit(extract_metadata, cv_text)
+            future_chunks = executor.submit(extract_chunks, cv_text)
+
+            # Retrieve results
+            cv_metadata = future_metadata.result()
+            cv_chunks = future_chunks.result()
+
         for cv_chunk in cv_chunks.chunks:
             all_chunks.append({
                 "source_file": filename,
                 "section_title": cv_chunk.section_title,
                 "text_content": cv_chunk.text_content,
-                **cv_metadata.model_dump()})
-        if filename == "Youssef Khalifa CV.pdf":
-            print(f"cv_text for youssef khalifa cv is : {cv_text}")
-        print(f"Finished Processing {filename}")  
+                **cv_metadata.model_dump()
+            })
         
+        end_time = time.perf_counter()
+        print(f"Finished Processing {filename} in {end_time - start_time:.2f} seconds")
 
     output_file = "cv_data.json"
 
@@ -152,7 +173,6 @@ def run_llm_based_chunking(path:str):
         json.dump(all_chunks, f, indent=4, ensure_ascii=False)
 
     print(f"🎉 Success! Saved {len(all_chunks)} chunks to {output_file}")
-
     print(f"Total chunks collected: {len(all_chunks)}")
     return all_chunks
 
