@@ -1,10 +1,13 @@
 from flashrank import Ranker, RerankRequest
 
-# ranker = Ranker() 
+# Initialize the Ranker at the module level to avoid the overhead of re-loading the model for every query.
+# This provides a significant performance boost (approx. 100ms-1s per query).
+ranker = Ranker()
 
 def rerank_chunks(query, chunks):
-    print("Initializing FlashRank Ranker...")
-    ranker = Ranker()
+    if not chunks:
+        return []
+
     # 1. Map our custom keys to FlashRank's expected format
     passages = []
     for i, chunk in enumerate(chunks):

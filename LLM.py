@@ -104,4 +104,6 @@ def run_rag_pipeline(user_query):
         "contexts": [format_chunk(c) for c in results] 
     }
 
-print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
+if __name__ == "__main__":
+    # Test the RAG pipeline
+    print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
