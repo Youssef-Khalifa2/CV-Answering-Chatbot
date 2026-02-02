@@ -1,10 +1,10 @@
 from flashrank import Ranker, RerankRequest
 
-# ranker = Ranker() 
+# Initialize Ranker at the module level to avoid redundant loading on every call
+ranker = Ranker()
+
 
 def rerank_chunks(query, chunks):
-    print("Initializing FlashRank Ranker...")
-    ranker = Ranker()
     # 1. Map our custom keys to FlashRank's expected format
     passages = []
     for i, chunk in enumerate(chunks):
