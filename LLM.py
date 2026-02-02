@@ -8,6 +8,7 @@ from rerank import rerank_chunks
 import json
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
+import concurrent.futures
 load_dotenv()
 
 class SearchFilters(BaseModel):
@@ -68,7 +69,7 @@ filter_chain = filter_extraction_template | llm | JsonOutputParser(pydantic_obje
 def extract_query_filters(query):
     try:
         return filter_chain.invoke({"input_query": query})
-    except:
+    except Exception:
         return {"min_experience": 0, "job_title_keyword": None}
 
 def format_chunk(chunk):
@@ -86,11 +87,15 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # 1. Extract Filters and Rewrite Query in parallel to reduce latency
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        future_filters = executor.submit(extract_query_filters, user_query)
+        future_rewritten = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        filters = future_filters.result()
+        response_object = future_rewritten.result()
+
+    print(f"Extracted Filters: {filters}")  # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
@@ -104,4 +109,5 @@ def run_rag_pipeline(user_query):
         "contexts": [format_chunk(c) for c in results] 
     }
 
-print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
+if __name__ == "__main__":
+    print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))

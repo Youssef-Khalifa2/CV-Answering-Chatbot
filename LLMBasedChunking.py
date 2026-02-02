@@ -5,6 +5,7 @@ import os
 from dotenv import load_dotenv
 import pdfplumber
 import json
+import concurrent.futures
 
 load_dotenv()
 
@@ -132,8 +133,14 @@ def run_llm_based_chunking(path:str):
         if filename.endswith(".pdf"):
             print(f"Starting Processing {filename}")
         cv_text = extract_text_from_pdf(os.path.join(path, filename))
-        cv_metadata = extract_metadata(cv_text)
-        cv_chunks = extract_chunks(cv_text)
+
+        # Parallelize metadata and chunk extraction for each document
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            future_metadata = executor.submit(extract_metadata, cv_text)
+            future_chunks = executor.submit(extract_chunks, cv_text)
+
+            cv_metadata = future_metadata.result()
+            cv_chunks = future_chunks.result()
         for cv_chunk in cv_chunks.chunks:
             all_chunks.append({
                 "source_file": filename,
@@ -156,4 +163,3 @@ def run_llm_based_chunking(path:str):
     print(f"Total chunks collected: {len(all_chunks)}")
     return all_chunks
 
-    
