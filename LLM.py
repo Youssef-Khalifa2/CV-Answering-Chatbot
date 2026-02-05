@@ -1,11 +1,10 @@
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import PromptTemplate
 import os
-from openai import OpenAI
 from dotenv import load_dotenv
 from search import search
 from rerank import rerank_chunks
-import json
+import concurrent.futures
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 load_dotenv()
@@ -86,11 +85,16 @@ def generate_answer(context, question):
     return sys_prompt_chain.invoke({"context": clean_context, "question": question})
 
 def run_rag_pipeline(user_query):
-    # 1. Extract Filters
-    filters = extract_query_filters(user_query)
-    print(f"Extracted Filters: {filters}") # Debugging
+    # Parallelize pre-search LLM calls (Filter Extraction and Query Rewriting)
+    # This reduces latency by running independent I/O-bound operations concurrently.
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        future_filters = executor.submit(extract_query_filters, user_query)
+        future_rewriter = executor.submit(input_query_rewriter_chain.invoke, {"input_query": user_query})
 
-    response_object = input_query_rewriter_chain.invoke({"input_query": user_query})
+        filters = future_filters.result()
+        response_object = future_rewriter.result()
+
+    print(f"Extracted Filters: {filters}")  # Debugging
     rewritten_query = response_object.content
 
     results = search(rewritten_query, filters=filters)
@@ -104,4 +108,5 @@ def run_rag_pipeline(user_query):
         "contexts": [format_chunk(c) for c in results] 
     }
 
-print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
+if __name__ == "__main__":
+    print(run_rag_pipeline("Give me names , current years of experience and job title of candidates that has experience with Computer Vision?"))
